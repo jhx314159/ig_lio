@@ -1,0 +1,13 @@
+<launch>
+  <param name="/use_sim_time" value="true"/>  <!-- rosbag play -l - -clock ./2024-04-23-12-47-51-V98-FAFB.bag -->
+  <group ns="ig_lio_ns">
+    <rosparam command="load" file="$(find ig_lio)/config/guangzhou_port.yaml" />
+
+    <node pkg="ig_lio" type="ig_lio_node" name="ig_lio_node" output="screen" />
+  </group>
+
+  <node name="rviz" pkg="rviz" type="rviz" args="-d $(find ig_lio)/rviz/lio_show.rviz" required="true" />
+
+  <node pkg="rosbag" type="play" name="rosbag_play" output="screen" args="/home/udi/SLAM_codes/1-dataset/guangzhou_port/testing_datasets/fourth-batch/IROS2/2025-05-09-16-43-00-igv148-1-3/2025-05-09-16-43-00-igv148-1-3.bag --clock -d 2"/>
+
+</launch>

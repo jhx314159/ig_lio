@@ -3,6 +3,7 @@
 
 extern Timer timer;
 
+/*
 void PointCloudPreprocess::Process(
     const livox_ros_driver::CustomMsg::ConstPtr& msg,
     pcl::PointCloud<PointType>::Ptr& cloud_out,
@@ -30,6 +31,7 @@ void PointCloudPreprocess::Process(
     }
   }
 }
+*/
 
 void PointCloudPreprocess::Process(
     const sensor_msgs::PointCloud2::ConstPtr& msg,
@@ -40,6 +42,9 @@ void PointCloudPreprocess::Process(
     break;
   case LidarType::OUSTER:
     ProcessOuster(msg, cloud_out);
+    break;
+  case LidarType::MERGED_CLOUD:
+    ProcessMergedCloud(msg, cloud_out);
     break;
   default:
     LOG(INFO) << "Error LiDAR Type!!!" << std::endl;
@@ -157,6 +162,57 @@ void PointCloudPreprocess::ProcessOuster(
     }
   }
 }
+
+
+
+void PointCloudPreprocess::ProcessMergedCloud(
+  const sensor_msgs::PointCloud2::ConstPtr& msg,
+  pcl::PointCloud<PointType>::Ptr& cloud_out
+) 
+{
+  // 清除之前的过滤点云缓存
+  cloud_out->clear();
+  // 原始点云
+  pcl::PointCloud<custom_points::Point> cloud_origin;
+  // sensor_msgs::PointCloud2 msg转pcl::PointCloud<custom_points::Point> msg
+  pcl::fromROSMsg(*msg, cloud_origin);
+
+  // 获取点云的大小
+  int plsize = cloud_origin.points.size();
+  // 分配对应大小的空间存储点云
+  cloud_out->points.reserve(plsize);
+
+  double blind = 2.0;
+  // 每隔point_filter_num个点取1个点, 且在blind范围之外, 转存点到pl_surf中
+  for (int i = 0; i < plsize; i++) 
+  {
+    PointType added_pt;
+    // 转存点的数据
+    added_pt.x = cloud_origin.points[i].x;
+    added_pt.y = cloud_origin.points[i].y;
+    added_pt.z = cloud_origin.points[i].z;
+    // 反射强度值
+    added_pt.intensity = cloud_origin.points[i].intensity;
+    added_pt.normal_x  = cloud_origin.points[i].feature;  // 没有用
+    added_pt.normal_y  = cloud_origin.points[i].azimuth;  // 没有用
+    added_pt.normal_z  = cloud_origin.points[i].ring;     // 没有用
+    // 每隔point_filter_num个点取1个added_pt, 且在blind范围之外, 转存点到pl_surf中
+    if (i % config_.point_filter_num == 0)
+    {
+      if (added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z > (blind * blind) /* && added_pt.z < 10.0 */)
+      {
+        cloud_out->points.emplace_back(added_pt);
+      }
+    }
+  }
+  cloud_out->points.shrink_to_fit();
+
+  
+}
+
+
+
+
 
 template <typename T>
 inline bool PointCloudPreprocess::HasInf(const T& p) {

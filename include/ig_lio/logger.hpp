@@ -15,6 +15,8 @@
 #include <boost/filesystem.hpp>
 
 #include <glog/logging.h>
+#include <gflags/gflags.h>
+#include <glog/stl_logging.h>
 
 class Logger {
  public:
@@ -28,7 +30,7 @@ class Logger {
 // for common
 Logger::Logger(int argc, char** argv) {
   // config
-  google::ParseCommandLineFlags(&argc, &argv, false);
+  gflags::ParseCommandLineFlags(&argc, &argv, false);
   google::InitGoogleLogging(argv[0]);
 
   FLAGS_colorlogtostderr = true;
@@ -51,7 +53,7 @@ Logger::Logger(int argc, char** argv) {
 // for ROS
 Logger::Logger(int argc, char** argv, std::string current_path) {
   // config
-  google::ParseCommandLineFlags(&argc, &argv, false);
+  gflags::ParseCommandLineFlags(&argc, &argv, false);
   google::InitGoogleLogging(argv[0]);
 
   FLAGS_colorlogtostderr = true;

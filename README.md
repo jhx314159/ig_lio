@@ -1,6 +1,22 @@
 # iG-LIO
 
 
+## git指令
+
+```bash
+git add .
+git commit -m '修改lioloc.cpp，支持p2s和GICP分开执行4'
+git push origin main
+```
+## 编译运行指令
+
+```bash
+catkin_make -j10
+source devel/setup.bash
+roslaunch ig_lio ig_lio-guangzhou_port.launch
+```
+
+
 This work proposes an incremental Generalized Iterative Closest Point (GICP) based tightly-coupled LiDAR-inertial odometry (LIO), iG-LIO, which addresses the challenges of integrating GICP into real-time LIO. The main contributions are as follows.
 
 - The raw GICP constraints are tightly-coupled with IMU constraints in a Maximum A Posteriori (MAP) estimation.

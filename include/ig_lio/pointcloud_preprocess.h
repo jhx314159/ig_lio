@@ -14,11 +14,11 @@
 
 #include <pcl_conversions/pcl_conversions.h>
 
-#include <livox_ros_driver/CustomMsg.h>
+// #include <livox_ros_driver/CustomMsg.h>
 
 #include "point_type.h"
 
-enum class LidarType { LIVOX, VELODYNE, OUSTER };
+enum class LidarType { LIVOX, VELODYNE, OUSTER, MERGED_CLOUD};
 
 // for Velodyne LiDAR
 struct VelodynePointXYZIRT {
@@ -65,6 +65,59 @@ POINT_CLOUD_REGISTER_POINT_STRUCT(
 //         double, timestamp, timestamp)(uint16_t, reflectivity, reflectivity)(
 //         uint8_t, ring, ring)(uint16_t, noise, noise)(uint32_t, range, range))
 
+
+
+namespace custom_points
+{
+/**
+ * @brief 自定义点云数据类型（用于特征提取）【弃用】
+ */
+struct Point {
+  enum FEATURE {
+    ORDINARY,
+    CYLINDER,
+    INLIER,
+    FLAT,
+    LESS_FLAT,
+    LESS_SHARP,
+    SHARP,
+    COUNT,
+  };
+
+  PCL_ADD_POINT4D;
+  PCL_ADD_INTENSITY;
+  uint16_t ring;
+  uint16_t azimuth;
+  uint16_t feature;
+
+  inline Point() {
+    x = y = z = 0;
+    intensity = 0;
+    ring = 0;
+    azimuth = 0;
+    feature = FEATURE::ORDINARY;
+  }
+  EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+} EIGEN_ALIGN16;
+}
+
+POINT_CLOUD_REGISTER_POINT_STRUCT(custom_points::Point,
+                                  (float, x, x)
+                                      (float, y, y)
+                                      (float, z, z)
+                                      (float, intensity, intensity)
+                                      (uint16_t, ring, ring)
+                                      (uint16_t, azimuth, azimuth)
+                                      (uint16_t, feature, feature))
+
+
+
+
+
+
+
+
+
 class PointCloudPreprocess {
  public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -84,9 +137,9 @@ class PointCloudPreprocess {
 
   ~PointCloudPreprocess() = default;
 
-  void Process(const livox_ros_driver::CustomMsg::ConstPtr& msg,
-               pcl::PointCloud<PointType>::Ptr& cloud_out,
-               const double last_start_time = 0.0);
+  // void Process(const livox_ros_driver::CustomMsg::ConstPtr& msg,
+  //              pcl::PointCloud<PointType>::Ptr& cloud_out,
+  //              const double last_start_time = 0.0);
 
   void Process(const sensor_msgs::PointCloud2::ConstPtr& msg,
                pcl::PointCloud<PointType>::Ptr& cloud_out);
@@ -106,6 +159,9 @@ class PointCloudPreprocess {
 
   void ProcessOuster(const sensor_msgs::PointCloud2::ConstPtr& msg,
                      pcl::PointCloud<PointType>::Ptr& cloud_out);
+  
+  void ProcessMergedCloud(const sensor_msgs::PointCloud2::ConstPtr& msg,
+                       pcl::PointCloud<PointType>::Ptr& cloud_out);
 
   int num_scans_ = 128;
   bool has_time_ = false;

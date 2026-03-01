@@ -124,7 +124,7 @@ void CloudCallBack(const sensor_msgs::PointCloud2::ConstPtr& msg) {
       },
       "Cloud Preprocess (Standard)");
 }
-
+/*
 // process livox
 void LivoxCloudCallBack(const livox_ros_driver::CustomMsg::ConstPtr& msg) {
   static double last_lidar_timestamp = 0.0;
@@ -190,6 +190,7 @@ void LivoxCloudCallBack(const livox_ros_driver::CustomMsg::ConstPtr& msg) {
       },
       "Cloud Preprocess (Livox)");
 }
+*/
 
 bool SyncMeasurements() {
   static bool measurement_pushed = false;
@@ -415,7 +416,7 @@ void Process() {
   Eigen::Matrix4d result_pose = lio_ptr->GetCurrentPose();
   // odometry message
   nav_msgs::Odometry odom_msg;
-  odom_msg.header.frame_id = "world";
+  odom_msg.header.frame_id = "map";
   odom_msg.header.stamp = ros::Time(sensor_measurement.lidar_end_time_);
   Eigen::Quaterniond temp_q(result_pose.block<3, 3>(0, 0));
   odom_msg.pose.pose.orientation.x = temp_q.x();
@@ -431,14 +432,16 @@ void Process() {
   tf::Quaternion q_tf(temp_q.x(), temp_q.y(), temp_q.z(), temp_q.w());
   tf::Vector3 t_tf(result_pose(0, 3), result_pose(1, 3), result_pose(2, 3));
   tf_broadcaster.sendTransform(tf::StampedTransform(
-      tf::Transform(q_tf, t_tf), odom_msg.header.stamp, "world", "base_link"));
-  // publish dense scan
+      tf::Transform(q_tf, t_tf), odom_msg.header.stamp, "map", "base_link_ig_lio"));
+  
+  
+      // publish dense scan
   CloudPtr trans_cloud(new CloudType());
   pcl::transformPointCloud(
       *sensor_measurement.cloud_ptr_, *trans_cloud, result_pose);
   sensor_msgs::PointCloud2 scan_msg;
   pcl::toROSMsg(*trans_cloud, scan_msg);
-  scan_msg.header.frame_id = "world";
+  scan_msg.header.frame_id = "map";
   scan_msg.header.stamp = ros::Time(sensor_measurement.lidar_end_time_);
   current_scan_pub.publish(scan_msg);
   // publish keyframe path and scan
@@ -461,17 +464,17 @@ void Process() {
     pcl::transformPointCloud(*cloud_DS, *trans_cloud_DS, result_pose);
     sensor_msgs::PointCloud2 keyframe_scan_msg;
     pcl::toROSMsg(*trans_cloud_DS, keyframe_scan_msg);
-    keyframe_scan_msg.header.frame_id = "world";
+    keyframe_scan_msg.header.frame_id = "map";
     keyframe_scan_msg.header.stamp =
         ros::Time(sensor_measurement.lidar_end_time_);
     keyframe_scan_pub.publish(keyframe_scan_msg);
 
     // publich path
     path_array.header.stamp = ros::Time(sensor_measurement.lidar_end_time_);
-    path_array.header.frame_id = "world";
+    path_array.header.frame_id = "map";
     geometry_msgs::PoseStamped pose_stamped;
     pose_stamped.header.stamp = ros::Time(sensor_measurement.lidar_end_time_);
-    pose_stamped.header.frame_id = "world";
+    pose_stamped.header.frame_id = "map";
     pose_stamped.pose.position.x = result_pose(0, 3);
     pose_stamped.pose.position.y = result_pose(1, 3);
     pose_stamped.pose.position.z = result_pose(2, 3);
@@ -545,25 +548,29 @@ int main(int argc, char** argv) {
   // init topic
   // imu
   std::string lidar_topic, imu_topic;
-  nh.param<std::string>("imu_topic", imu_topic, "/imu/data");
+  nh.param<std::string>("/ig_lio_ns/imu_topic", imu_topic, "/imu/data");
+  std::cout << "------------imu_topic   = " << imu_topic <<std::endl;
   ros::Subscriber imu_sub = nh.subscribe(imu_topic, 10000, ImuCallBack);
   // lidar
-  nh.param<std::string>("lidar_topic", lidar_topic, "velodyne_points");
+  nh.param<std::string>("/ig_lio_ns/lidar_topic", lidar_topic, "velodyne_points");
+  std::cout << "------------lidar_topic = " << lidar_topic <<std::endl;
   std::string lidar_type_string;
-  nh.param<std::string>("lidar_type", lidar_type_string, "velodyne");
+  nh.param<std::string>("/ig_lio_ns/lidar_type", lidar_type_string, "velodyne");
   if (lidar_type_string == "velodyne") {
     lidar_type = LidarType::VELODYNE;
   } else if (lidar_type_string == "ouster") {
     lidar_type = LidarType::OUSTER;
   } else if (lidar_type_string == "livox") {
     lidar_type = LidarType::LIVOX;
+  } else if (lidar_type_string == "merged_cloud") {
+    lidar_type = LidarType::MERGED_CLOUD;
   } else {
     LOG(ERROR) << "erro lidar type!";
     exit(0);
   }
   ros::Subscriber cloud_sub;
   if (lidar_type == LidarType::LIVOX) {
-    cloud_sub = nh.subscribe(lidar_topic, 10000, LivoxCloudCallBack);
+    // cloud_sub = nh.subscribe(lidar_topic, 10000, LivoxCloudCallBack);
   } else {
     cloud_sub = nh.subscribe(lidar_topic, 10000, CloudCallBack);
   }
@@ -572,8 +579,8 @@ int main(int argc, char** argv) {
   // 1. pointcloud_preprocess
   double time_scale;
   int point_filter_num;
-  nh.param<double>("time_scale", time_scale, 1.0);
-  nh.param<int>("point_filter_num", point_filter_num, 1);
+  nh.param<double>("/ig_lio_ns/time_scale", time_scale, 1.0);
+  nh.param<int>("/ig_lio_ns/point_filter_num", point_filter_num, 1);
   LOG(INFO) << "time_scale: " << time_scale << std::endl
             << "point_filter_num: " << point_filter_num;
   PointCloudPreprocess::Config cloud_preprocess_config;
@@ -586,37 +593,37 @@ int main(int argc, char** argv) {
   // 2. init LIO
   double scan_resolution, voxel_map_resolution;
   int max_iterations;
-  nh.param<double>("scan_resolution", scan_resolution, 1.0);
-  nh.param<double>("voxel_map_resolution", voxel_map_resolution, 1.0);
-  nh.param<int>("max_iterations", max_iterations, 30);
+  nh.param<double>("/ig_lio_ns/scan_resolution", scan_resolution, 1.0);
+  nh.param<double>("/ig_lio_ns/voxel_map_resolution", voxel_map_resolution, 1.0);
+  nh.param<int>("/ig_lio_ns/max_iterations", max_iterations, 30);
 
   double acc_cov, gyr_cov, bg_cov, ba_cov, init_ori_cov, init_pos_cov,
       init_vel_cov, init_ba_cov, init_bg_cov, gravity;
-  nh.param<double>("acc_cov", acc_cov, 1.0);
-  nh.param<double>("gyr_cov", gyr_cov, 1.0);
-  nh.param<double>("ba_cov", ba_cov, 1.0);
-  nh.param<double>("bg_cov", bg_cov, 1.0);
-  nh.param<double>("init_ori_cov", init_ori_cov, 1.0);
-  nh.param<double>("init_pos_cov", init_pos_cov, 1.0);
-  nh.param<double>("init_vel_cov", init_vel_cov, 1.0);
-  nh.param<double>("init_ba_cov", init_ba_cov, 1.0);
-  nh.param<double>("init_bg_cov", init_bg_cov, 1.0);
-  nh.param<double>("gravity", gravity, 1.0);
+  nh.param<double>("/ig_lio_ns/acc_cov", acc_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/gyr_cov", gyr_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/ba_cov", ba_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/bg_cov", bg_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/init_ori_cov", init_ori_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/init_pos_cov", init_pos_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/init_vel_cov", init_vel_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/init_ba_cov", init_ba_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/init_bg_cov", init_bg_cov, 1.0);
+  nh.param<double>("/ig_lio_ns/gravity", gravity, 1.0);
 
   double gicp_constraints_gain;
   double point2plane_constraints_gain;
   bool enable_outlier_rejection;
-  nh.param<double>("gicp_constraints_gain", gicp_constraints_gain, 1.0);
+  nh.param<double>("/ig_lio_ns/gicp_constraints_gain", gicp_constraints_gain, 1.0);
   nh.param<double>(
-      "point2plane_constraints_gain", point2plane_constraints_gain, 1.0);
-  nh.param<bool>("enable_undistort", enable_undistort, true);
-  nh.param<bool>("enable_outlier_rejection", enable_outlier_rejection, false);
-  nh.param<bool>("enable_acc_correct", enable_acc_correct, false);
-  nh.param<bool>("enable_ahrs_initalization", enable_ahrs_initalization, false);
+      "/ig_lio_ns/point2plane_constraints_gain", point2plane_constraints_gain, 1.0);
+  nh.param<bool>("/ig_lio_ns/enable_undistort", enable_undistort, true);
+  nh.param<bool>("/ig_lio_ns/enable_outlier_rejection", enable_outlier_rejection, false);
+  nh.param<bool>("/ig_lio_ns/enable_acc_correct", enable_acc_correct, false);
+  nh.param<bool>("/ig_lio_ns/enable_ahrs_initalization", enable_ahrs_initalization, false);
 
   double min_radius, max_radius;
-  nh.param<double>("min_radius", min_radius, 1.0);
-  nh.param<double>("max_radius", max_radius, 1.0);
+  nh.param<double>("/ig_lio_ns/min_radius", min_radius, 1.0);
+  nh.param<double>("/ig_lio_ns/max_radius", max_radius, 1.0);
 
   LOG(INFO) << "scan_resoultion: " << scan_resolution << std::endl
             << "voxel_map_resolution: " << voxel_map_resolution << std::endl
@@ -648,15 +655,16 @@ int main(int argc, char** argv) {
   std::vector<double> t_imu_lidar_v;
   std::vector<double> R_imu_lidar_v;
   nh.param<std::vector<double>>(
-      "t_imu_lidar", t_imu_lidar_v, std::vector<double>());
+      "/ig_lio_ns/t_imu_lidar", t_imu_lidar_v, std::vector<double>());
   T_imu_lidar.block<3, 1>(0, 3) =
       Eigen::Map<const Eigen::Matrix<double, -1, -1, Eigen::RowMajor>>(
           t_imu_lidar_v.data(), 3, 1);
   nh.param<std::vector<double>>(
-      "R_imu_lidar", R_imu_lidar_v, std::vector<double>());
+      "/ig_lio_ns/R_imu_lidar", R_imu_lidar_v, std::vector<double>());
   T_imu_lidar.block<3, 3>(0, 0) =
       Eigen::Map<const Eigen::Matrix<double, -1, -1, Eigen::RowMajor>>(
           R_imu_lidar_v.data(), 3, 3);
+  // T_imu_lidar = T_imu_lidar.inverse().eval();
   LOG(INFO) << "Extrinsic: " << std::endl << T_imu_lidar << std::endl;
 
   LIO::Config lio_config;
@@ -687,26 +695,26 @@ int main(int argc, char** argv) {
   lio_ptr = std::make_shared<LIO>(lio_config);
 
   // init ros topic
-  odom_pub = nh.advertise<nav_msgs::Odometry>("/lio_odom", 10000);
+  odom_pub = nh.advertise<nav_msgs::Odometry>("loc_result", 10000);
   current_scan_pub =
       nh.advertise<sensor_msgs::PointCloud2>("current_scan", 10000);
   keyframe_scan_pub =
       nh.advertise<sensor_msgs::PointCloud2>("keyframe_scan", 10000);
-  path_pub = nh.advertise<nav_msgs::Path>("/path", 10000, true);
+  path_pub = nh.advertise<nav_msgs::Path>("path", 10000, true);
 
   voxel_filter.setLeafSize(0.5, 0.5, 0.5);
 
   // save trajectory
-  fs::path result_path = fs::path(package_path) / "result" / "lio_odom.txt";
-  if (!fs::exists(result_path.parent_path())) {
-    fs::create_directories(result_path.parent_path());	
-  }
+  // fs::path result_path = fs::path(package_path) / "result" / "lio_odom.txt";
+  // if (!fs::exists(result_path.parent_path())) {
+  //   fs::create_directories(result_path.parent_path());	
+  // }
 
-  odom_stream.open(result_path, std::ios::out);
-  if (!odom_stream.is_open()) {
-    LOG(ERROR) << "failed to open: " << result_path;
-    exit(0);
-  }
+  // odom_stream.open(result_path, std::ios::out);
+  // if (!odom_stream.is_open()) {
+  //   LOG(ERROR) << "failed to open: " << result_path;
+  //   exit(0);
+  // }
 
   // run !!!
   signal(SIGINT, SigHandle);
